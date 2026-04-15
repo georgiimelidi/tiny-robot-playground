@@ -7,7 +7,7 @@ We compare three policies with very different levels of information and reasonin
 
 ---
 
-## 🎥 Demo
+## Demo
 
 All policies operate on the **same grid, same start, same target**.
 
@@ -17,7 +17,7 @@ All policies solve the same task but exhibit very different behaviors and effici
 
 ---
 
-## 🧠 Policies
+## Policies
 
 ### Smart Random
 A simple baseline:
@@ -41,7 +41,7 @@ A small neural network trained via imitation learning:
 
 ---
 
-## 🧩 Environment
+## Environment
 
 - 2D grid world  
 - obstacles randomly generated  
@@ -53,7 +53,7 @@ A small neural network trained via imitation learning:
 
 ---
 
-## 📊 Evaluation
+## Evaluation
 
 We compare policies using:
 - success rate  
@@ -63,7 +63,7 @@ We compare policies using:
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Install
 
@@ -95,7 +95,7 @@ python scripts/compare_on_one_grid.py
 
 ---
 
-## 🛠 Project Structure
+## Project Structure
 
 ```text
 src/robot_playground/
@@ -116,7 +116,7 @@ tests/
 
 ---
 
-## 💡 Notes
+## Notes
 
 - The neural policy uses **normalized coordinates**, allowing it to generalize across grid sizes.  
 - The comparison GIF uses a fixed seed to ensure a fair side-by-side evaluation.  
