@@ -1,15 +1,21 @@
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import matplotlib.animation as animation
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import numpy as np
 import torch
 
 from robot_playground.env import GridWorldEnv
-from robot_playground.policies import OptimalPathPolicy, MLPPolicyNet, NeuralPolicy, RandomPolicy
+from robot_playground.policies import (
+    AStarPolicy,
+    MLPPolicyNet,
+    NeuralPolicy,
+    OptimalPathPolicy,
+    RandomPolicy,
+)
 
 
 def build_policy(name: str):
@@ -18,6 +24,9 @@ def build_policy(name: str):
 
     if name == "optimal":
         return OptimalPathPolicy()
+
+    if name == "astar":
+        return AStarPolicy()
 
     if name == "neural":
         model = MLPPolicyNet()
@@ -112,8 +121,9 @@ def make_frame(
         2 = target
         3 = random robot
         4 = optimal robot
-        5 = neural robot
-        6 = overlap of multiple robots
+        5 = astar robot
+        6 = neural robot
+        7 = overlap of multiple robots
     """
     frame = np.zeros_like(base_grid, dtype=np.int8)
     frame[base_grid == 1] = 1
@@ -124,7 +134,8 @@ def make_frame(
     value_map = {
         "random": 3,
         "optimal": 4,
-        "neural": 5,
+        "astar": 5,
+        "neural": 6,
     }
 
     occupied = {}
@@ -136,7 +147,7 @@ def make_frame(
         if len(names) == 1:
             frame[r, c] = value_map[names[0]]
         else:
-            frame[r, c] = 6
+            frame[r, c] = 7
 
     return frame
 
@@ -151,7 +162,7 @@ def save_one_grid_comparison_gif(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    policy_names = ["random", "optimal", "neural"]
+    policy_names = ["random", "optimal", "astar", "neural"]
     max_len = max(len(results[name]["positions"]) for name in policy_names)
 
     padded_positions = {
@@ -167,13 +178,23 @@ def save_one_grid_comparison_gif(
     ROBOT_COLORS = {
         "random": "#4F86F7",   # soft blue
         "optimal": "#FF5A5F",  # coral red
+        "astar": "#8E6AD8",    # violet
         "neural": "#F6A623",   # warm orange
     }
 
     ROBOT_LABELS = {
         "random": "Smart Random",
         "optimal": "Optimal Path",
+        "astar": "A* Search",
         "neural": "Neural",
+    }
+
+    # Tiny drawing offsets reveal policies that take identical paths.
+    VISUAL_OFFSETS = {
+        "random": (-0.08, -0.08),
+        "optimal": (-0.08, 0.08),
+        "astar": (0.08, -0.08),
+        "neural": (0.08, 0.08),
     }
 
     # Build a nicer-looking background image from the binary grid
@@ -220,13 +241,12 @@ def save_one_grid_comparison_gif(
 
     for name in policy_names:
         start_pos = padded_positions[name][0]
+        row_offset, col_offset = VISUAL_OFFSETS[name]
 
         line, = ax.plot(
-            [start_pos[1]],
-            [start_pos[0]],
+            [start_pos[1] + col_offset],
+            [start_pos[0] + row_offset],
             color=ROBOT_COLORS[name],
-            # linewidth=3.0,
-            # alpha=0.35,
             linewidth=4.0,
             alpha=0.28,
             solid_capstyle="round",
@@ -234,9 +254,9 @@ def save_one_grid_comparison_gif(
         )
 
         point = ax.scatter(
-            [start_pos[1]],
-            [start_pos[0]],
-            s=180,
+            [start_pos[1] + col_offset],
+            [start_pos[0] + row_offset],
+            s=160,
             marker="o",
             c=[ROBOT_COLORS[name]],
             edgecolors="white",
@@ -252,9 +272,10 @@ def save_one_grid_comparison_gif(
     step_texts = {}
 
     text_x = {
-        "random": 0.16,
-        "optimal": 0.50,
-        "neural": 0.84,
+        "random": 0.125,
+        "optimal": 0.375,
+        "astar": 0.625,
+        "neural": 0.875,
     }
 
     for name in policy_names:
@@ -265,7 +286,7 @@ def save_one_grid_comparison_gif(
             transform=ax.transAxes,
             ha="center",
             va="top",
-            fontsize=11,
+            fontsize=10,
             fontweight="semibold",
             color=ROBOT_COLORS[name],
         )
@@ -274,40 +295,19 @@ def save_one_grid_comparison_gif(
     legend_handles = [
         plt.Line2D(
             [0], [0],
-            color=ROBOT_COLORS["random"],
+            color=ROBOT_COLORS[name],
             marker="o",
-            markerfacecolor=ROBOT_COLORS["random"],
+            markerfacecolor=ROBOT_COLORS[name],
             markeredgecolor="white",
             markeredgewidth=2,
             linewidth=3,
             alpha=0.7,
             markersize=9,
-            label="Smart Random",
-        ),
-        plt.Line2D(
-            [0], [0],
-            color=ROBOT_COLORS["optimal"],
-            marker="o",
-            markerfacecolor=ROBOT_COLORS["optimal"],
-            markeredgecolor="white",
-            markeredgewidth=2,
-            linewidth=3,
-            alpha=0.7,
-            markersize=9,
-            label="Optimal Path",
-        ),
-        plt.Line2D(
-            [0], [0],
-            color=ROBOT_COLORS["neural"],
-            marker="o",
-            markerfacecolor=ROBOT_COLORS["neural"],
-            markeredgecolor="white",
-            markeredgewidth=2,
-            linewidth=3,
-            alpha=0.7,
-            markersize=9,
-            label="Neural",
-        ),
+            label=ROBOT_LABELS[name],
+        )
+        for name in policy_names
+    ]
+    legend_handles.append(
         plt.Line2D(
             [0], [0],
             color=TARGET_COLOR,
@@ -319,13 +319,13 @@ def save_one_grid_comparison_gif(
             markersize=9,
             label="Target",
         ),
-    ]
+    )
 
     ax.legend(
         handles=legend_handles,
         loc="upper center",
         bbox_to_anchor=(0.5, -0.135),
-        ncol=4,
+        ncol=5,
         frameon=False,
         fontsize=10,
         handlelength=1.8,
@@ -339,8 +339,9 @@ def save_one_grid_comparison_gif(
 
         for name in policy_names:
             positions = padded_positions[name][: frame_idx + 1]
-            xs = [p[1] for p in positions]
-            ys = [p[0] for p in positions]
+            row_offset, col_offset = VISUAL_OFFSETS[name]
+            xs = [p[1] + col_offset for p in positions]
+            ys = [p[0] + row_offset for p in positions]
 
             lines[name].set_data(xs, ys)
             points[name].set_offsets([[xs[-1], ys[-1]]])
@@ -367,12 +368,23 @@ def save_one_grid_comparison_gif(
     anim.save(output_path, writer="pillow")
     plt.close(fig)
 
+
 def main() -> None:
-    size = 16
-    obstacle_prob = 0.18
-    max_steps = 60
-    seed = 302
-    min_distance = 10
+    parser = argparse.ArgumentParser(description="Generate a four-policy shared-grid GIF.")
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--size", type=int, default=16)
+    parser.add_argument("--obstacle-prob", type=float, default=0.18)
+    parser.add_argument("--max-steps", type=int, default=60)
+    parser.add_argument("--min-distance", type=int, default=10)
+    parser.add_argument("--interval", type=int, default=300)
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
+
+    size = args.size
+    obstacle_prob = args.obstacle_prob
+    max_steps = args.max_steps
+    seed = args.seed
+    min_distance = args.min_distance
 
     # Good
     # seeds:
@@ -410,7 +422,7 @@ def main() -> None:
     assert robot_pos is not None
     assert target_pos is not None
 
-    policy_names = ["random", "optimal", "neural"]
+    policy_names = ["random", "optimal", "astar", "neural"]
     results = {}
 
     for name in policy_names:
@@ -441,13 +453,13 @@ def main() -> None:
             f"{r['collisions']:<10}"
         )
 
-    output_path = Path("assets/one_grid_three_robots.gif")
+    output_path = args.output or Path(f"assets/one_grid_four_robots_seed{seed}.gif")
     save_one_grid_comparison_gif(
         grid=grid,
         target_pos=target_pos,
         results=results,
         output_path=output_path,
-        interval=300,
+        interval=args.interval,
     )
     print(f"\nSaved GIF to {output_path}")
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+import heapq
 
 import numpy as np
 import torch
@@ -124,6 +125,83 @@ class OptimalPathPolicy(BasePolicy):
 
         actions.reverse()
         return actions[0] if actions else 0
+
+
+class AStarPolicy(BasePolicy):
+    """
+    Shortest-path planner using A* search with a Manhattan-distance heuristic.
+    The heuristic is admissible on this 4-connected unit-cost grid, so A* still
+    returns an optimal path while usually expanding fewer cells than BFS.
+    """
+
+    def __init__(self) -> None:
+        self.last_nodes_expanded = 0
+
+    def reset(self) -> None:
+        self.last_nodes_expanded = 0
+
+    def act(self, obs: np.ndarray, env=None) -> int:
+        if env is None or env.grid is None or env.robot_pos is None or env.target_pos is None:
+            return 0
+
+        start = env.robot_pos
+        goal = env.target_pos
+
+        if start == goal:
+            return 0
+
+        self.last_nodes_expanded = 0
+        frontier: list[tuple[int, int, tuple[int, int]]] = []
+        heapq.heappush(frontier, (self._heuristic(start, goal), 0, start))
+
+        parents: dict[tuple[int, int], tuple[tuple[int, int], int] | None] = {start: None}
+        costs: dict[tuple[int, int], int] = {start: 0}
+
+        while frontier:
+            _, current_cost, current = heapq.heappop(frontier)
+
+            if current_cost != costs[current]:
+                continue
+
+            self.last_nodes_expanded += 1
+
+            if current == goal:
+                break
+
+            for action, (dr, dc) in ACTION_TO_DELTA.items():
+                nr, nc = current[0] + dr, current[1] + dc
+                nxt = (nr, nc)
+
+                if not env._valid_cell(nr, nc):
+                    continue
+
+                new_cost = current_cost + 1
+                if new_cost >= costs.get(nxt, 1_000_000_000):
+                    continue
+
+                costs[nxt] = new_cost
+                parents[nxt] = (current, action)
+                priority = new_cost + self._heuristic(nxt, goal)
+                heapq.heappush(frontier, (priority, new_cost, nxt))
+
+        if goal not in parents:
+            valid_actions = self._valid_actions(env)
+            return valid_actions[0] if valid_actions else 0
+
+        node = goal
+        actions = []
+
+        while parents[node] is not None:
+            parent, action = parents[node]
+            actions.append(action)
+            node = parent
+
+        actions.reverse()
+        return actions[0] if actions else 0
+
+    @staticmethod
+    def _heuristic(pos: tuple[int, int], goal: tuple[int, int]) -> int:
+        return abs(pos[0] - goal[0]) + abs(pos[1] - goal[1])
 
 
 class MLPPolicyNet(nn.Module):

@@ -28,7 +28,19 @@ class GridWorldEnv:
     Tiny 2D grid world with obstacles, one robot, and one target.
 
     Observation:
-        [robot_row, robot_col, target_row, target_col], normalized to [0, 1]
+        [
+            robot_row,
+            robot_col,
+            target_row,
+            target_col,
+            can_move_up,
+            can_move_down,
+            can_move_left,
+            can_move_right,
+        ]
+
+        Position values are normalized to [0, 1]. Local move flags are 1.0 for
+        free neighboring cells and 0.0 for blocked or out-of-bounds neighbors.
 
     Actions:
         0 = up
@@ -54,8 +66,8 @@ class GridWorldEnv:
         self.target_pos: tuple[int, int] | None = None
         self.steps = 0
 
-    def reset(self, min_distance: int = 5) -> np.ndarray:
-        while True:
+    def reset(self, min_distance: int = 5, max_attempts: int = 1_000) -> np.ndarray:
+        for _ in range(max_attempts):
             self.steps = 0
             self.grid = np.zeros((self.size, self.size), dtype=np.int8)
 
@@ -76,6 +88,12 @@ class GridWorldEnv:
 
             if dist is not None and dist >= min_distance:
                 return self._get_obs()
+
+        raise ValueError(
+            "Could not sample a reachable start/target pair with "
+            f"min_distance={min_distance} after {max_attempts} attempts. "
+            "Try lowering min_distance or obstacle_prob."
+        )
 
     def _get_obs(self) -> np.ndarray:
         assert self.robot_pos is not None and self.target_pos is not None
@@ -128,6 +146,10 @@ class GridWorldEnv:
 
     def step(self, action: int) -> StepResult:
         assert self.robot_pos is not None and self.target_pos is not None
+
+        if action not in ACTION_DELTAS:
+            valid_actions = sorted(ACTION_DELTAS)
+            raise ValueError(f"Invalid action {action}. Expected one of {valid_actions}.")
 
         self.steps += 1
         dr, dc = ACTION_DELTAS[action]

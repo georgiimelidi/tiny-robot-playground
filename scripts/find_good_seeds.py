@@ -5,7 +5,13 @@ from pathlib import Path
 import torch
 
 from robot_playground.env import GridWorldEnv
-from robot_playground.policies import OptimalPathPolicy, MLPPolicyNet, NeuralPolicy, RandomPolicy
+from robot_playground.policies import (
+    AStarPolicy,
+    MLPPolicyNet,
+    NeuralPolicy,
+    OptimalPathPolicy,
+    RandomPolicy,
+)
 
 
 def build_policy(name: str):
@@ -14,6 +20,9 @@ def build_policy(name: str):
 
     if name == "optimal":
         return OptimalPathPolicy()
+
+    if name == "astar":
+        return AStarPolicy()
 
     if name == "neural":
         model = MLPPolicyNet()

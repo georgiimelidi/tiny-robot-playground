@@ -7,8 +7,13 @@ import torch
 
 from robot_playground.env import GridWorldEnv
 from robot_playground.eval import evaluate_policy, run_episode
-from robot_playground.policies import OptimalPathPolicy, MLPPolicyNet, NeuralPolicy, RandomPolicy
-from robot_playground.viz import save_episode_gif
+from robot_playground.policies import (
+    AStarPolicy,
+    MLPPolicyNet,
+    NeuralPolicy,
+    OptimalPathPolicy,
+    RandomPolicy,
+)
 
 
 def build_policy(name: str):
@@ -18,12 +23,18 @@ def build_policy(name: str):
     if name == "optimal":
         return OptimalPathPolicy()
 
+    if name == "astar":
+        return AStarPolicy()
+
     if name == "neural":
         model = MLPPolicyNet()
         model_path = Path("artifacts/neural_policy.pt")
-        if model_path.exists():
-            state_dict = torch.load(model_path, map_location="cpu")
-            model.load_state_dict(state_dict)
+        if not model_path.exists():
+            raise FileNotFoundError(
+                "Missing artifacts/neural_policy.pt. Run: python scripts/train_neural.py"
+            )
+        state_dict = torch.load(model_path, map_location="cpu")
+        model.load_state_dict(state_dict)
         return NeuralPolicy(model=model)
 
     raise ValueError(f"Unknown policy: {name}")
@@ -31,7 +42,11 @@ def build_policy(name: str):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run tiny robot playground experiments.")
-    parser.add_argument("--policy", choices=["random", "optimal", "neural"], default="optimal")
+    parser.add_argument(
+        "--policy",
+        choices=["random", "optimal", "astar", "neural"],
+        default="optimal",
+    )
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--size", type=int, default=8)
     parser.add_argument("--obstacle-prob", type=float, default=0.15)
@@ -54,6 +69,8 @@ def main() -> None:
         print(f"{key}: {value:.3f}")
 
     if args.gif:
+        from robot_playground.viz import save_episode_gif
+
         result = run_episode(env, policy, render=True)
         output_path = Path("artifacts") / f"{args.policy}_rollout.gif"
         save_episode_gif(result["frames"], output_path)

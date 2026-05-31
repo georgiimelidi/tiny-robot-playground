@@ -8,7 +8,13 @@ import numpy as np
 import torch
 
 from robot_playground.env import GridWorldEnv
-from robot_playground.policies import OptimalPathPolicy, MLPPolicyNet, NeuralPolicy, RandomPolicy
+from robot_playground.policies import (
+    AStarPolicy,
+    MLPPolicyNet,
+    NeuralPolicy,
+    OptimalPathPolicy,
+    RandomPolicy,
+)
 
 
 def build_policy(name: str):
@@ -17,6 +23,9 @@ def build_policy(name: str):
 
     if name == "optimal":
         return OptimalPathPolicy()
+
+    if name == "astar":
+        return AStarPolicy()
 
     if name == "neural":
         model = MLPPolicyNet()
@@ -69,6 +78,7 @@ def run_episode_on_fixed_world(
 
     total_reward = 0.0
     collisions = 0
+    nodes_expanded = 0
     steps = 0
     success = False
 
@@ -80,6 +90,7 @@ def run_episode_on_fixed_world(
 
         total_reward += result.reward
         collisions += int(result.info["collision"])
+        nodes_expanded += int(getattr(policy, "last_nodes_expanded", 0))
         steps += 1
         success = bool(result.info["reached_target"])
 
@@ -91,6 +102,7 @@ def run_episode_on_fixed_world(
         "steps": steps,
         "reward": total_reward,
         "collisions": collisions,
+        "nodes_expanded": nodes_expanded,
     }
 
 
@@ -104,19 +116,20 @@ def save_side_by_side_gif(results: dict, output_path: str | Path, interval: int 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    policy_names = ["random", "optimal", "neural"]
+    policy_names = ["random", "optimal", "astar", "neural"]
     max_len = max(len(results[name]["frames"]) for name in policy_names)
 
     padded_frames = {
         name: pad_frames(results[name]["frames"], max_len) for name in policy_names
     }
 
-    fig, axes = plt.subplots(1, 3, figsize=(18, 6))
+    fig, axes = plt.subplots(1, 4, figsize=(24, 6))
     images = []
 
     display_names = {
         "random": "Smart Random",
         "optimal": "Optimal Path",
+        "astar": "A* Search",
         "neural": "Neural Policy",
     }
 
@@ -137,9 +150,11 @@ def save_side_by_side_gif(results: dict, output_path: str | Path, interval: int 
             steps = results[name]["steps"]
             success = results[name]["success"]
             collisions = results[name]["collisions"]
+            nodes_expanded = results[name]["nodes_expanded"]
+            search_label = f" | expanded={nodes_expanded}" if nodes_expanded else ""
 
             ax.set_xlabel(
-                f"steps={steps} | collisions={collisions} | success={success}",
+                f"steps={steps} | collisions={collisions} | success={success}{search_label}",
                 fontsize=10,
             )
             artists.append(img)
@@ -178,7 +193,7 @@ def main() -> None:
     assert robot_pos is not None
     assert target_pos is not None
 
-    policy_names = ["random", "optimal", "neural"]
+    policy_names = ["random", "optimal", "astar", "neural"]
     results = {}
 
     for name in policy_names:
@@ -193,8 +208,11 @@ def main() -> None:
 
     print("\nSide-by-side comparison on the same world:\n")
     print(f"Grid size: {size}x{size} | obstacle_prob={obstacle_prob} | seed={seed}\n")
-    print(f"{'Policy':<12} {'Success':<10} {'Steps':<10} {'Reward':<10} {'Collisions':<10}")
-    print("-" * 58)
+    print(
+        f"{'Policy':<12} {'Success':<10} {'Steps':<10} {'Reward':<10} "
+        f"{'Collisions':<10} {'Expanded':<10}"
+    )
+    print("-" * 72)
 
     for name in policy_names:
         r = results[name]
@@ -203,7 +221,8 @@ def main() -> None:
             f"{str(r['success']):<10} "
             f"{r['steps']:<10} "
             f"{r['reward']:<10.3f} "
-            f"{r['collisions']:<10}"
+            f"{r['collisions']:<10} "
+            f"{r['nodes_expanded']:<10}"
         )
 
     output_path = Path("assets/policy_comparison_big.gif")
